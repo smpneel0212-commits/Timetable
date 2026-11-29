@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slow &amp; Deep Timetable Planner — Weekly Record &amp; Score Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Google+Sans+Code:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="page">
+
+  <!-- TOP PLANNER NAVIGATION & ACTION BAR -->
+  <nav class="planner-bar no-print" aria-label="Planner controls">
+    <div class="bar-left">
+      <span class="bar-kicker">Weekly Timetable Planner</span>
+      <div class="week-nav">
+        <button type="button" class="btn-rule" id="btnPrevWeek" title="Previous week">&larr; Prev</button>
+        <select id="weekSelect" class="week-select" aria-label="Select week"></select>
+        <button type="button" class="btn-rule" id="btnNextWeek" title="Next week">Next &rarr;</button>
+      </div>
+    </div>
+
+    <div class="bar-right">
+      <button type="button" class="btn-accent" id="btnNewWeek">+ New Week</button>
+      <button type="button" class="btn-primary" id="btnOpenShare">Send Done Tasks</button>
+      <button type="button" class="btn-rule" id="btnExportJson" title="Download backup JSON">Backup</button>
+      <label class="btn-rule file-btn" title="Restore from JSON backup">
+        Restore
+        <input type="file" id="inputImportJson" accept=".json,application/json" hidden>
+      </label>
+      <button type="button" class="btn-rule" id="btnPrint" title="Print or save PDF">Print</button>
+    </div>
+  </nav>
+
+  <!-- HERO & LIVE SCOREBOARD -->
+  <header id="heroSection"></header>
+
+  <!-- SECTION 1: ALL WEEKS RECORD LEDGER -->
+  <section class="sec" id="recordsSection"></section>
+
+  <!-- SECTION 2: AT-A-GLANCE TABLE FOR SELECTED WEEK -->
+  <section class="sec" id="glanceSection"></section>
+
+  <!-- SECTION 3: DAILY TIME & SCORE ARCHITECTURE SVG -->
+  <section class="sec" id="chartSection"></section>
+
+  <!-- SECTION 4: HOUR-BY-HOUR SCHEDULES (MON–SAT) -->
+  <section class="sec" id="scheduleSection"></section>
+
+  <!-- SECTION 5: FULL-BLEED WORKFLOW & WEEKLY REFLECTION BAND -->
+  <section class="sec full-bleed" id="methodSection"></section>
+
+  <!-- SECTION 6: SATURDAY SMART VERIFICATION & SCORE SUMMARY -->
+  <section class="sec" id="smartSection"></section>
+
+  <!-- PULL QUOTE -->
+  <section class="pull-quote" id="quoteSection"></section>
+
+</div>
+
+<!-- MODAL: NEW WEEK / PROPER DATING CREATOR -->
+<div class="modal-backdrop no-print" id="newWeekModal" hidden>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="newWeekModalTitle">
+    <div class="modal-head">
+      <h2 id="newWeekModalTitle">Add a new week record</h2>
+      <button type="button" class="btn-icon" data-close-modal="newWeekModal" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-sub">Pick any calendar date—the planner automatically anchors the week Monday to Saturday with proper dates.</p>
+    <form id="newWeekForm" class="modal-form">
+      <div class="form-grid-2">
+        <label class="field">
+          <span>Week start date (snaps to Monday)</span>
+          <input type="date" id="nwStartDate" required>
+          <small class="field-hint" id="nwDatePreview"></small>
+        </label>
+        <label class="field">
+          <span>Week label</span>
+          <input type="text" id="nwLabel" placeholder="e.g. Week 2" required>
+        </label>
+      </div>
+      <label class="field">
+        <span>Headline / Week focus</span>
+        <input type="text" id="nwTitle" placeholder="e.g. Week 2: Biology + Physics + Chemistry restart">
+      </label>
+      <label class="field">
+        <span>Starting layout</span>
+        <select id="nwMode">
+          <option value="clone">Copy schedule slots from currently open week (reset Done/Missed)</option>
+          <option value="skeleton">Standard daily routine skeleton (5:00 AM–10:00 PM)</option>
+          <option value="blank">Minimal blank week (1 editable block per day)</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-rule" data-close-modal="newWeekModal">Cancel</button>
+        <button type="submit" class="btn-primary">Create Week</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: EDIT WEEK HEADER -->
+<div class="modal-backdrop no-print" id="editWeekModal" hidden>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="editWeekModalTitle">
+    <div class="modal-head">
+      <h2 id="editWeekModalTitle">Edit week overview</h2>
+      <button type="button" class="btn-icon" data-close-modal="editWeekModal" aria-label="Close">&times;</button>
+    </div>
+    <form id="editWeekForm" class="modal-form">
+      <div class="form-grid-2">
+        <label class="field">
+          <span>Week label</span>
+          <input type="text" id="ewLabel" required>
+        </label>
+        <label class="field">
+          <span>Change week Monday date</span>
+          <input type="date" id="ewStartDate" required>
+        </label>
+      </div>
+      <label class="field">
+        <span>Main headline</span>
+        <input type="text" id="ewTitle" required>
+      </label>
+      <label class="field">
+        <span>Week summary deck</span>
+        <textarea id="ewDeck" rows="3"></textarea>
+      </label>
+      <div class="form-grid-2">
+        <label class="field">
+          <span>Focus Block 1 title</span>
+          <input type="text" id="ewScope1Title">
+          <input type="text" id="ewScope1Num" placeholder="Metric / subtitle" class="mt-6">
+          <textarea id="ewScope1Desc" rows="2" class="mt-6"></textarea>
+        </label>
+        <label class="field">
+          <span>Focus Block 2 title</span>
+          <input type="text" id="ewScope2Title">
+          <input type="text" id="ewScope2Num" placeholder="Metric / subtitle" class="mt-6">
+          <textarea id="ewScope2Desc" rows="2" class="mt-6"></textarea>
+        </label>
+      </div>
+      <label class="field">
+        <span>Pull quote</span>
+        <input type="text" id="ewQuote">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn-rule" data-close-modal="editWeekModal">Cancel</button>
+        <button type="submit" class="btn-primary">Save Overview</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- MODAL: SEND COMPLETED TASKS -->
+<div class="modal-backdrop no-print" id="shareModal" hidden>
+  <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="modal-head">
+      <h2 id="shareModalTitle">Send completed tasks</h2>
+      <button type="button" class="btn-icon" data-close-modal="shareModal" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-sub">Share what you completed (plus your +5 / -5 score) via WhatsApp, Email, Clipboard, or text download.</p>
+
+    <div class="share-controls">
+      <label class="field">
+        <span>What to send</span>
+        <select id="shareScope"></select>
+      </label>
+      <label class="field">
+        <span>Recipient name (optional)</span>
+        <input type="text" id="shareRecipient" placeholder="e.g. Mom, Dad, Sir">
+      </label>
+      <label class="field">
+        <span>Recipient phone / email (optional)</span>
+        <input type="text" id="shareContact" placeholder="Phone with country code or email">
+      </label>
+    </div>
+
+    <div class="share-toggles">
+      <label class="check-label">
+        <input type="checkbox" id="shareIncludeDetails" checked>
+        Include task notes &amp; details
+      </label>
+      <label class="check-label">
+        <input type="checkbox" id="shareIncludeMissed">
+        Also list Not Done (-5) tasks
+      </label>
+    </div>
+
+    <label class="field mt-10">
+      <span>Add a short personal note (optional)</span>
+      <input type="text" id="shareNote" placeholder="e.g. Completed all Biology & Physics tasks for today!">
+    </label>
+
+    <label class="field mt-10">
+      <span>Message preview (editable before sending)</span>
+      <textarea id="sharePreview" rows="11" class="mono-textarea"></textarea>
+    </label>
+
+    <div class="modal-actions share-actions">
+      <button type="button" class="btn-rule" id="btnCopyShare">Copy Message</button>
+      <button type="button" class="btn-rule" id="btnDownloadTxt">Download .txt</button>
+      <button type="button" class="btn-rule" id="btnNativeShare" hidden>Share...</button>
+      <button type="button" class="btn-rule" id="btnEmailShare">Send via Email</button>
+      <button type="button" class="btn-primary" id="btnWhatsAppShare">Send on WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: CONFIRMATION -->
+<div class="modal-backdrop no-print" id="confirmModal" hidden>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="modal-head">
+      <h2 id="confirmModalTitle">Confirm action</h2>
+      <button type="button" class="btn-icon" data-close-modal="confirmModal" aria-label="Close">&times;</button>
+    </div>
+    <p class="modal-sub" id="confirmModalMessage"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn-rule" data-close-modal="confirmModal">Cancel</button>
+      <button type="button" class="btn-primary" id="btnConfirmOk">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST NOTIFICATION -->
+<div class="toast no-print" id="toast" role="status" aria-live="polite"></div>
+
+<script src="planner-core.js"></script>
+<script src="seed-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
