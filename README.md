@@ -9,3 +9,5 @@ Interactive weekly timetable planner, record tracker, +5 / −5 scoring system, 
 - **Inline Slot & Day Editing**: Edit times, activity titles, subjects, session types (`Screen-Free`, `1.0x Lecture`, `Practice`, `Routine`), and notes, or add/delete slots.
 - **Send Timetable (Any Status)**: Share your full week or daily timetable—whether tasks are Done (`+5`), Not Done (`−5`), or still Planned—or filter to completed tasks only via WhatsApp, Email, Clipboard, `.html` snapshot, or `.txt` download.
 - **Local Persistence & Backup**: Auto-saves to `localStorage` with JSON Backup/Restore and Print support.
+
+Live app: https://smpneel0212-commits.github.io/Timetable/
