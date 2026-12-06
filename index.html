@@ -25,7 +25,7 @@
 
     <div class="bar-right">
       <button type="button" class="btn-accent" id="btnNewWeek">+ New Week</button>
-      <button type="button" class="btn-primary" id="btnOpenShare">Send Done Tasks</button>
+      <button type="button" class="btn-primary" id="btnOpenShare">Send Timetable</button>
       <button type="button" class="btn-rule" id="btnExportJson" title="Download backup JSON">Backup</button>
       <label class="btn-rule file-btn" title="Restore from JSON backup">
         Restore
@@ -153,14 +153,14 @@
   </div>
 </div>
 
-<!-- MODAL: SEND COMPLETED TASKS -->
+<!-- MODAL: SEND TIMETABLE / TASKS -->
 <div class="modal-backdrop no-print" id="shareModal" hidden>
   <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
     <div class="modal-head">
-      <h2 id="shareModalTitle">Send completed tasks</h2>
+      <h2 id="shareModalTitle">Send timetable or progress</h2>
       <button type="button" class="btn-icon" data-close-modal="shareModal" aria-label="Close">&times;</button>
     </div>
-    <p class="modal-sub">Share what you completed (plus your +5 / -5 score) via WhatsApp, Email, Clipboard, or text download.</p>
+    <p class="modal-sub">Send your full week or daily timetable—whether tasks are done, missed, or still planned—via WhatsApp, Email, Clipboard, HTML, or text file.</p>
 
     <div class="share-controls">
       <label class="field">
@@ -168,12 +168,27 @@
         <select id="shareScope"></select>
       </label>
       <label class="field">
+        <span>Tasks to include</span>
+        <select id="shareFilterMode">
+          <option value="all">Full Timetable (All tasks: Done, Not Done &amp; Planned)</option>
+          <option value="done">Only Done Tasks (+5)</option>
+          <option value="scored">Only Done (+5) &amp; Not Done (&minus;5)</option>
+        </select>
+      </label>
+      <label class="field">
         <span>Recipient name (optional)</span>
         <input type="text" id="shareRecipient" placeholder="e.g. Mom, Dad, Sir">
       </label>
+    </div>
+
+    <div class="share-controls mt-10">
       <label class="field">
         <span>Recipient phone / email (optional)</span>
         <input type="text" id="shareContact" placeholder="Phone with country code or email">
+      </label>
+      <label class="field" style="grid-column: span 2;">
+        <span>Add a short personal note (optional)</span>
+        <input type="text" id="shareNote" placeholder="e.g. Here is my timetable for this week!">
       </label>
     </div>
 
@@ -183,24 +198,21 @@
         Include task notes &amp; details
       </label>
       <label class="check-label">
-        <input type="checkbox" id="shareIncludeMissed">
-        Also list Not Done (-5) tasks
+        <input type="checkbox" id="shareIncludeScore" checked>
+        Include +5 / &minus;5 score summary
       </label>
     </div>
 
     <label class="field mt-10">
-      <span>Add a short personal note (optional)</span>
-      <input type="text" id="shareNote" placeholder="e.g. Completed all Biology & Physics tasks for today!">
-    </label>
-
-    <label class="field mt-10">
       <span>Message preview (editable before sending)</span>
       <textarea id="sharePreview" rows="11" class="mono-textarea"></textarea>
+      <small class="field-hint" id="shareCharHint"></small>
     </label>
 
     <div class="modal-actions share-actions">
       <button type="button" class="btn-rule" id="btnCopyShare">Copy Message</button>
       <button type="button" class="btn-rule" id="btnDownloadTxt">Download .txt</button>
+      <button type="button" class="btn-rule" id="btnDownloadHtml">Download .html</button>
       <button type="button" class="btn-rule" id="btnNativeShare" hidden>Share...</button>
       <button type="button" class="btn-rule" id="btnEmailShare">Send via Email</button>
       <button type="button" class="btn-primary" id="btnWhatsAppShare">Send on WhatsApp</button>

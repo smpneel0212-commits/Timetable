@@ -776,16 +776,33 @@
     openModal('shareModal');
   }
 
-  function refreshSharePreview() {
-    var week = getActiveWeek();
-    var report = Core.buildShareReport(week, {
+  function getShareOptionsFromModal() {
+    return {
       scope: document.getElementById('shareScope').value,
+      filterMode: document.getElementById('shareFilterMode').value,
       recipient: document.getElementById('shareRecipient').value,
       includeDetails: document.getElementById('shareIncludeDetails').checked,
-      includeMissed: document.getElementById('shareIncludeMissed').checked,
+      includeScore: document.getElementById('shareIncludeScore').checked,
       note: document.getElementById('shareNote').value
-    });
+    };
+  }
+
+  function updateShareCharHint(text) {
+    var hintEl = document.getElementById('shareCharHint');
+    if (!hintEl) return;
+    var len = (text || '').length;
+    if (len > 1800) {
+      hintEl.textContent = len + ' characters — for full multi-day schedules, "Copy Message" (then paste) or "Download .html" avoids browser URL limits on Email/WhatsApp.';
+    } else {
+      hintEl.textContent = len + ' characters — ready to send directly.';
+    }
+  }
+
+  function refreshSharePreview() {
+    var week = getActiveWeek();
+    var report = Core.buildShareReport(week, getShareOptionsFromModal());
     document.getElementById('sharePreview').value = report;
+    updateShareCharHint(report);
   }
 
   /* ---------- Event Wiring ---------- */
@@ -943,10 +960,14 @@
     });
 
     // Share modal dynamic preview + send channels
-    ['shareScope', 'shareRecipient', 'shareIncludeDetails', 'shareIncludeMissed', 'shareNote'].forEach(function (id) {
+    ['shareScope', 'shareFilterMode', 'shareRecipient', 'shareIncludeDetails', 'shareIncludeScore', 'shareNote'].forEach(function (id) {
       var el = document.getElementById(id);
       el.addEventListener('input', refreshSharePreview);
       el.addEventListener('change', refreshSharePreview);
+    });
+
+    document.getElementById('sharePreview').addEventListener('input', function (e) {
+      updateShareCharHint(e.target.value);
     });
 
     document.getElementById('btnCopyShare').addEventListener('click', function () {
@@ -957,8 +978,15 @@
     document.getElementById('btnDownloadTxt').addEventListener('click', function () {
       var week = getActiveWeek();
       var text = document.getElementById('sharePreview').value;
-      downloadTextFile(text, 'done-tasks-' + week.startDate + '.txt', 'text/plain;charset=utf-8');
-      showToast('Completed tasks report downloaded.');
+      downloadTextFile(text, 'timetable-' + week.startDate + '.txt', 'text/plain;charset=utf-8');
+      showToast('Timetable text file downloaded.');
+    });
+
+    document.getElementById('btnDownloadHtml').addEventListener('click', function () {
+      var week = getActiveWeek();
+      var html = Core.buildShareableWeekHtml(week, getShareOptionsFromModal());
+      downloadTextFile(html, 'timetable-' + week.startDate + '.html', 'text/html;charset=utf-8');
+      showToast('Shareable HTML timetable downloaded.');
     });
 
     document.getElementById('btnWhatsAppShare').addEventListener('click', function () {
@@ -976,7 +1004,9 @@
       var text = document.getElementById('sharePreview').value;
       var contact = document.getElementById('shareContact').value.trim();
       var to = contact.includes('@') ? contact : '';
-      var subject = 'Completed Tasks Record — ' + week.label + ' (' + Core.formatWeekRange(week.startDate, week.endDate) + ')';
+      var mode = document.getElementById('shareFilterMode').value;
+      var prefix = mode === 'done' ? 'Completed Tasks' : 'Timetable';
+      var subject = prefix + ' — ' + week.label + ' (' + Core.formatWeekRange(week.startDate, week.endDate) + ')';
       window.location.href = 'mailto:' + encodeURIComponent(to) +
         '?subject=' + encodeURIComponent(subject) +
         '&body=' + encodeURIComponent(text);
@@ -986,7 +1016,7 @@
       var week = getActiveWeek();
       if (navigator.share) {
         navigator.share({
-          title: 'Completed Tasks — ' + week.label,
+          title: 'Timetable — ' + week.label,
           text: document.getElementById('sharePreview').value
         }).catch(function () {});
       }

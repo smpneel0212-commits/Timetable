@@ -415,12 +415,13 @@
   }
 
   /**
-   * Build plain-text shareable summary of Done tasks (plus optional score/missed info).
+   * Build plain-text shareable timetable/report (all tasks, only done, or scored tasks).
    */
   function buildShareReport(week, options) {
     var opts = options || {};
     var scope = opts.scope || 'week'; // 'week' or specific day.id
-    var includeMissed = Boolean(opts.includeMissed);
+    var filterMode = opts.filterMode || (opts.includeMissed ? 'scored' : 'all'); // 'all' | 'done' | 'scored'
+    var includeScore = opts.includeScore !== false;
     var includeDetails = opts.includeDetails !== false;
     var recipient = (opts.recipient || '').trim();
     var note = (opts.note || '').trim();
@@ -435,56 +436,71 @@
     if (scope === 'week') {
       targetDays = week.days;
       var ws = computeWeekStats(week);
-      lines.push('TIMETABLE RECORD — ' + week.label + ' (' + formatWeekRange(week.startDate, week.endDate) + ')');
-      lines.push('Weekly Score: ' + formatScore(ws.score) + ' (Max: +' + ws.maxScore + ' pts)');
-      lines.push('Summary: ' + ws.done + ' Done (+5 each = +' + (ws.done * 5) + ') | ' +
-        ws.missed + ' Not Done (-5 each = -' + (ws.missed * 5) + ') | ' + ws.pending + ' Unmarked');
+      lines.push('WEEKLY TIMETABLE — ' + week.label + ' (' + formatWeekRange(week.startDate, week.endDate) + ')');
+      if (includeScore) {
+        lines.push('Weekly Score: ' + formatScore(ws.score) + ' (Max: +' + ws.maxScore + ' pts)');
+        lines.push('Summary: ' + ws.done + ' Done (+5 each = +' + (ws.done * 5) + ') | ' +
+          ws.missed + ' Not Done (-5 each = -' + (ws.missed * 5) + ') | ' + ws.pending + ' Planned/Unmarked');
+      }
     } else {
       var foundDay = week.days.find(function (d) { return d.id === scope; }) || week.days[0];
       targetDays = [foundDay];
       var ds = computeDayStats(foundDay);
-      lines.push('DAILY TASKS COMPLETED — ' + formatDayFull(foundDay.date));
-      lines.push('Day Score: ' + formatScore(ds.score) + ' | Done: ' + ds.done + ' (+' + (ds.done * 5) + ') | Not Done: ' + ds.missed + ' (-' + (ds.missed * 5) + ')');
+      lines.push('DAILY TIMETABLE — ' + formatDayFull(foundDay.date));
+      if (includeScore) {
+        lines.push('Day Score: ' + formatScore(ds.score) + ' | Done: ' + ds.done + ' | Not Done: ' + ds.missed + ' | Planned: ' + ds.pending);
+      }
     }
 
     lines.push('');
 
-    var totalDoneListed = 0;
+    var totalListed = 0;
     for (var i = 0; i < targetDays.length; i++) {
       var day = targetDays[i];
-      var doneTasks = day.tasks.filter(function (t) { return t.status === 'done'; });
-      var missedTasks = includeMissed ? day.tasks.filter(function (t) { return t.status === 'missed'; }) : [];
+      var tasksToList = day.tasks.filter(function (t) {
+        if (filterMode === 'all') return true;
+        if (filterMode === 'done') return t.status === 'done';
+        if (filterMode === 'scored') return t.status === 'done' || t.status === 'missed';
+        return true;
+      });
 
-      if (doneTasks.length === 0 && missedTasks.length === 0) continue;
+      if (tasksToList.length === 0) continue;
 
       var dayStats = computeDayStats(day);
-      lines.push('--- ' + formatDayFull(day.date) + ' (' + formatScore(dayStats.score) + ') ---');
+      var dayHeader = '--- ' + formatDayFull(day.date);
+      if (includeScore) {
+        dayHeader += ' (' + formatScore(dayStats.score) + ')';
+      }
+      dayHeader += ' ---';
+      lines.push(dayHeader);
 
-      if (doneTasks.length > 0) {
-        lines.push('Completed (+5 pts each):');
-        for (var j = 0; j < doneTasks.length; j++) {
-          var t = doneTasks[j];
-          totalDoneListed++;
-          var row = '  [✓] ' + formatTimeRange(t.startTime, t.endTime) + ' — ' + t.activity + ' (+5)';
-          lines.push(row);
-          if (includeDetails && t.detail) {
-            lines.push('      ' + stripRichText(t.detail));
-          }
-        }
+      if (filterMode === 'all' && day.pairLabel) {
+        lines.push(day.pairLabel);
       }
 
-      if (missedTasks.length > 0) {
-        lines.push('Not Done (-5 pts each):');
-        for (var k = 0; k < missedTasks.length; k++) {
-          var m = missedTasks[k];
-          lines.push('  [✕] ' + formatTimeRange(m.startTime, m.endTime) + ' — ' + m.activity + ' (-5)');
+      for (var j = 0; j < tasksToList.length; j++) {
+        var t = tasksToList[j];
+        totalListed++;
+        var statusTag = '[○ Planned]';
+        var ptsSuffix = '';
+        if (t.status === 'done') {
+          statusTag = '[✓ Done]';
+          ptsSuffix = includeScore ? ' (+5)' : '';
+        } else if (t.status === 'missed') {
+          statusTag = '[✕ Not Done]';
+          ptsSuffix = includeScore ? ' (-5)' : '';
+        }
+
+        lines.push('  ' + statusTag + ' ' + formatTimeRange(t.startTime, t.endTime) + ' — ' + t.activity + ptsSuffix);
+        if (includeDetails && t.detail) {
+          lines.push('      ' + stripRichText(t.detail));
         }
       }
       lines.push('');
     }
 
-    if (totalDoneListed === 0) {
-      lines.push('No tasks have been marked as Done yet for this selection.');
+    if (totalListed === 0) {
+      lines.push('No matching tasks found for this selection.');
       lines.push('');
     }
 
@@ -493,6 +509,104 @@
     }
 
     return lines.join('\n').trim();
+  }
+
+  /**
+   * Build a clean, standalone HTML timetable document that can be sent to anyone.
+   */
+  function buildShareableWeekHtml(week, options) {
+    var opts = options || {};
+    var scope = opts.scope || 'week';
+    var filterMode = opts.filterMode || 'all';
+    var includeScore = opts.includeScore !== false;
+    var includeDetails = opts.includeDetails !== false;
+    var recipient = (opts.recipient || '').trim();
+    var note = (opts.note || '').trim();
+
+    var targetDays = scope === 'week'
+      ? week.days
+      : [week.days.find(function (d) { return d.id === scope; }) || week.days[0]];
+
+    var ws = computeWeekStats(week);
+    var titleRange = scope === 'week'
+      ? (week.label + ' · ' + formatWeekRangeLong(week.startDate, week.endDate))
+      : formatDayFull(targetDays[0].date);
+
+    var dayBlocksHtml = targetDays.map(function (day) {
+      var ds = computeDayStats(day);
+      var filtered = day.tasks.filter(function (t) {
+        if (filterMode === 'all') return true;
+        if (filterMode === 'done') return t.status === 'done';
+        return t.status === 'done' || t.status === 'missed';
+      });
+      if (filtered.length === 0) return '';
+
+      var rows = filtered.map(function (t) {
+        var meta = SUBJECT_META[t.subject] || SUBJECT_META.routine;
+        var dur = formatDurationLabel(computeDurationMinutes(t.startTime, t.endTime));
+        var badge = '<span class="badge pending">Planned</span>';
+        if (t.status === 'done') badge = '<span class="badge done">Done' + (includeScore ? ' +5' : '') + '</span>';
+        if (t.status === 'missed') badge = '<span class="badge missed">Not Done' + (includeScore ? ' &minus;5' : '') + '</span>';
+
+        return '<div class="row ' + meta.rowClass + '">' +
+          '<span class="time">' + escapeHtml(formatTimeRange(t.startTime, t.endTime)) + '</span>' +
+          '<span class="dur">' + escapeHtml(dur) + '</span>' +
+          '<span class="act ' + meta.actClass + '">' + escapeHtml(t.activity) + '</span>' +
+          '<span class="detail">' + (includeDetails ? renderRichText(t.detail) : '') + '</span>' +
+          '<span class="status">' + badge + '</span>' +
+        '</div>';
+      }).join('');
+
+      return '<section class="day">' +
+        '<div class="day-head">' +
+          '<h2>' + escapeHtml(formatDayFull(day.date)) + '</h2>' +
+          '<span class="meta">' + escapeHtml(day.pairLabel || '') + (includeScore ? ' · ' + escapeHtml(formatScore(ds.score)) : '') + '</span>' +
+        '</div>' +
+        (day.goal ? '<p class="goal"><strong>Target:</strong> ' + escapeHtml(day.goal) + '</p>' : '') +
+        '<div class="timeline">' + rows + '</div>' +
+      '</section>';
+    }).join('');
+
+    return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<title>' + escapeHtml(titleRange) + '</title>' +
+      '<style>' +
+      'body{margin:0;padding:40px clamp(16px,6vw,84px);background:#F3F6F5;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.55}' +
+      '.page{max-width:1040px;margin:0 auto}' +
+      'h1{font-family:Georgia,serif;font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 10px}' +
+      '.sub{color:#2D3748;margin:0 0 20px;font-size:16px}' +
+      '.summary{border-top:2px solid #111827;border-bottom:1px solid #CCD6D3;padding:14px 0;margin-bottom:32px;font-family:monospace;font-size:13.5px}' +
+      '.day{margin-top:34px}' +
+      '.day-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px;border-top:2px solid #111827;padding-top:12px;margin-bottom:6px}' +
+      '.day-head h2{font-family:Georgia,serif;font-size:21px;margin:0}' +
+      '.meta{font-family:monospace;font-size:12.5px;color:#115E59}' +
+      '.goal{color:#3F4856;font-size:14px;margin:0 0 12px}' +
+      '.timeline{border-top:1px solid #111827}' +
+      '.row{display:grid;grid-template-columns:150px 66px 190px 1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid #CCD6D3;align-items:start}' +
+      '.row.study-bio{border-left:3px solid #0F766E;padding-left:10px}' +
+      '.row.study-phy{border-left:3px solid #1D4ED8;padding-left:10px}' +
+      '.row.study-chem{border-left:3px solid #B45309;padding-left:10px}' +
+      '.row.study-math{border-left:3px solid #6D28D9;padding-left:10px}' +
+      '.time,.dur{font-family:monospace;font-size:12.5px;white-space:nowrap}' +
+      '.dur{color:#3F4856}' +
+      '.act{font-weight:700;font-size:14px}' +
+      '.act.bio{color:#115E59}.act.phy{color:#1E3A8A}.act.chem{color:#92400E}.act.math{color:#5B21B6}' +
+      '.detail{font-size:14px;color:#2D3748}' +
+      '.badge{font-family:monospace;font-size:11.5px;padding:2px 8px;border-radius:3px;border:1px solid #CCD6D3;white-space:nowrap}' +
+      '.badge.done{background:rgba(15,118,110,.1);border-color:#0F766E;color:#115E59}' +
+      '.badge.missed{background:rgba(185,28,28,.08);border-color:#B91C1C;color:#991B1B}' +
+      '.badge.pending{background:#fff;color:#3F4856}' +
+      '@media(max-width:800px){.row{grid-template-columns:1fr;gap:4px}}' +
+      '</style></head><body><div class="page">' +
+      (recipient ? '<p class="sub">Shared with <strong>' + escapeHtml(recipient) + '</strong></p>' : '') +
+      '<h1>' + escapeHtml(week.title) + '</h1>' +
+      '<p class="sub">' + escapeHtml(titleRange) + '</p>' +
+      (note ? '<p class="sub"><strong>Note:</strong> ' + escapeHtml(note) + '</p>' : '') +
+      (includeScore
+        ? '<div class="summary">Score: <strong>' + escapeHtml(formatScore(ws.score)) + '</strong> / +' + ws.maxScore +
+          ' &nbsp;|&nbsp; Done (+5): ' + ws.done + ' &nbsp;|&nbsp; Not Done (&minus;5): ' + ws.missed + ' &nbsp;|&nbsp; Planned: ' + ws.pending + '</div>'
+        : '') +
+      dayBlocksHtml +
+      '</div></body></html>';
   }
 
   return {
@@ -521,6 +635,7 @@
     makeId: makeId,
     cloneDeep: cloneDeep,
     createWeekFromTemplate: createWeekFromTemplate,
-    buildShareReport: buildShareReport
+    buildShareReport: buildShareReport,
+    buildShareableWeekHtml: buildShareableWeekHtml
   };
 });
